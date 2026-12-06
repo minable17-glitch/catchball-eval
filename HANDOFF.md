@@ -84,6 +84,10 @@ DUMP=8-12 node scripts/catchball-offline.mjs 영상.mp4  # 8~12초 구간 프레
 - 회차를 잘못 골라 낸 영상: 채점 화면 위쪽 "↪ ○○(으)로 옮기기". `supabase/catchball_v5_move_round.sql` 의 `catchball_move_submission(p_id, p_round)` 가 제출 기록의 회차를 바꾸고, 그 영상으로 채점한 점수(`submission_id` 일치)도 옮김(옮길 회차에 그 학생 점수가 이미 있으면 점수는 그대로). 드라이브 파일은 브라우저가 선생님 토큰으로 `캐치볼 제출 › 회차 › 반 › 날짜` 폴더를 찾거나 만들어 옮김(`drive.js moveDriveFile`, 실패해도 기록은 옮겨짐). 설정의 `drive_root_id` 를 씀.
 - 도우미로 여러 영상에 나온 학생: 점수는 학생·회차당 하나라서 한 번만 채점하면 됨. 채점 화면에서 이미 점수가 있는 학생은 **잠김**(체크 칸 대신 "이미 채점됨", 저장해도 덮어쓰지 않음, "이 영상으로 다시 채점"으로 풀 수 있음). 두 학생 모두 점수가 있는 영상은 목록에서 "점수 있음"으로 채점 끝난 것으로 치고, "다음 영상"에서도 건너뜀(`isGraded`).
 
+### 12-9. 확인 필요 표시 + 메모 (2026-12-06)
+- `supabase/catchball_v6_review_note.sql`: `catchball_submissions.review_flag`, `review_note`(300자) + RPC `catchball_set_review(p_id, p_flag, p_note)`.
+- 채점 화면 위쪽 "🚩 확인 필요로 표시" 버튼과 메모 칸(칸 밖을 누르거나 Enter 로 바로 저장, 메모를 쓰면 표시도 켜짐). 목록에는 🚩 알약과 메모, "🚩 확인 필요만 보기 (n)" 필터, 줄마다 🚩 버튼(끄고 켜기). 채점표의 "▶ 영상" 앞에도 🚩.
+
 ### 12-6. 업로드 안정화 (2026-11-13 ~ 22)
 - 24MB 넘는 영상은 8MB 조각으로 Drive 에 직접 PUT(Content-Range), 끊기면 `bytes */total` 로 받은 위치를 물어 이어 올림. 40초 무진행이면 멈춘 것으로 보고 abort 후 재시도. 올리는 동안 화면 꺼짐 방지(`keepAwake.js`).
 - 파일을 고르면 앞·가운데·끝을 읽어 봄(`probeFile`): 갤러리 선택기가 넘겨주지 못하는 영상(읽기 실패)을 인터넷 문제와 구분. "파일 앱에서 고르기"(accept 에 비미디어 형식을 넣어 문서 선택기 유도).

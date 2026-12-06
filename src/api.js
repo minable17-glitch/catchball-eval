@@ -306,6 +306,7 @@ export async function listSubmissions() {
     driveFileId: r.drive_file_id || null, driveLink: r.drive_link || null,
     playerMarks: Array.isArray(r.player_marks) ? r.player_marks : null,
     round: r.eval_round || DEFAULT_ROUND,
+    reviewFlag: !!r.review_flag, reviewNote: r.review_note || '',
   }));
 }
 
@@ -430,4 +431,14 @@ export async function moveSubmissionRound(item, round, { driveRootId = '' } = {}
     }
   }
   return { oldRound: res?.old_round, newRound: res?.new_round || round, movedScores: res?.moved_scores || 0, note };
+}
+
+// 확인이 필요한 영상 표시(🚩)와 메모
+export async function setReview(id, flag, note) {
+  try {
+    return await rpc('catchball_set_review', { p_id: id, p_flag: !!flag, p_note: note || '' });
+  } catch (e) {
+    if (/catchball_set_review|schema cache|function/i.test(e?.message || '')) throw new Error('확인 표시 기능이 서버에 아직 없습니다. 수파베이스 SQL Editor 에서 supabase/catchball_v6_review_note.sql 을 실행해 주세요.');
+    throw e;
+  }
 }

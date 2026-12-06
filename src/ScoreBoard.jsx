@@ -66,7 +66,7 @@ export default function ScoreBoard({ classes, rounds, rules, scores, submissions
                         ))}
                       </span>
                     )}
-                    {cell.subs.length > 0 && <button type="button" className={`cb-link cb-board-video ${cell.score ? '' : 'todo'}`} onClick={() => onOpenVideo(cell.subs[0])}>▶ 영상{cell.subs.length > 1 ? ` ${cell.subs.length}` : ''}{cell.score ? '' : ' (채점 전)'}</button>}
+                    {cell.subs.length > 0 && <button type="button" className={`cb-link cb-board-video ${cell.score ? '' : 'todo'}`} onClick={() => onOpenVideo(cell.subs[0])}>{cell.subs.some((x) => x.reviewFlag) ? '🚩 ' : ''}▶ 영상{cell.subs.length > 1 ? ` ${cell.subs.length}` : ''}{cell.score ? '' : ' (채점 전)'}</button>}
                   </div>
                 ))}
                 <div className="cb-board-grade">

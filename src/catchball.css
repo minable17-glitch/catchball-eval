@@ -254,3 +254,13 @@ input[type="range"] { width: 100%; accent-color: var(--cb-accent-dark); }
 
 .cb-grade-row.locked { background: #f6f5f0; }
 .cb-move-round { padding: 6px 10px; background: #faf9f5; border-radius: 10px; }
+
+/* 확인 필요 표시·메모 */
+.cb-review-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: #faf9f5; border: 1px solid var(--cb-line); }
+.cb-review-box.on { background: #fff1f0; border-color: #ffb4ab; }
+.cb-review-input { flex: 1; min-width: 180px; }
+.cb-pill.review { background: #ffe1dd; color: #a4262c; font-weight: 700; }
+.cb-review-note { color: #a4262c; }
+.cb-flag-btn { padding: 6px 10px; opacity: 0.45; }
+.cb-flag-btn.on { opacity: 1; background: #ffe1dd; border-color: #ffb4ab; }
+.cb-review-tab.on { background: #ffe1dd !important; border-color: #ffb4ab !important; color: #a4262c !important; }
