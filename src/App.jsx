@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_BALL_PARAMS, DEFAULT_EVENT_PARAMS, detectEvents, makeColorMask, sampleBallParams, summarize } from './analysis.js';
 import { analyzeVideo, previewMask } from './analyzer.js';
 import { loadPoseLandmarker } from './pose.js';
 import { addRecord, deleteRecord, exportRecordsToExcel, exportSheetsToExcel, loadRecords, todayKST } from './records.js';
-import { DEFAULT_GUIDE, DEFAULT_ROUND, deleteSubmission, fetchVideo, getSavedTeacherUsername, getSettings, listLabelCounts, listResults, listScores, listSubmissions, maxFor, parseRoster, saveResult, setSetting, teacherLogin, teacherLogout, teacherMe, teacherSignup } from './api.js';
+import { DEFAULT_GUIDE, DEFAULT_ROUND, deleteSubmission, fetchVideo, getSavedTeacherUsername, getSettings, listLabelCounts, listResults, listScores, listSubmissions, maxFor, parseRoster, rosterFromTable, saveScores, saveResult, setSetting, teacherLogin, teacherLogout, teacherMe, teacherSignup } from './api.js';
 import { disconnectDrive as driveDisconnect, driveStatus, startDriveConnect } from './drive.js';
 import Label from './Label.jsx';
 import Grade from './Grade.jsx';
+import ScoreBoard from './ScoreBoard.jsx';
+import { PARTICIPATION_ROUND, studentStatus } from './scoring.js';
 
 const FPS_OPTIONS = [
   { value: 10, label: '빠르게 (초당 10장)' },
@@ -86,7 +88,9 @@ export default function App() {
   const [grading, setGrading] = useState(null); // 직접 채점 중인 제출물
   const [scores, setScores] = useState([]); // 학생별·회차별 점수
   const [scoresReady, setScoresReady] = useState(true); // 점수 표(v4 SQL)가 있는지
-  const [scoreClass, setScoreClass] = useState(''); // 점수표에서 보는 반
+  const [classFilter, setClassFilter] = useState('전체'); // 제출 목록을 반별로 보기
+  const [scoreSaving, setScoreSaving] = useState(false);
+  const scoreQueue = useRef(Promise.resolve()); // 점수 저장은 누른 순서대로
   const [fetchingId, setFetchingId] = useState(null);
   const [fetchPct, setFetchPct] = useState(null);
   const [currentSubmissionId, setCurrentSubmissionId] = useState(null);
@@ -587,7 +591,11 @@ export default function App() {
   const busy = status === 'loading' || status === 'pose' || status === 'analyzing';
   const roundList = [...new Set([...(cfg?.rounds || []), ...submissions.map((x) => x.round), ...sheetResults.map((x) => x.round).filter(Boolean)])];
   const inRound = (x) => roundFilter === '전체' || (x.round || DEFAULT_ROUND) === roundFilter;
-  const shownSubs = submissions.filter(inRound);
+  const subClasses = [...new Set([...(cfg?.classes || []).map((c) => c.name), ...submissions.map((x) => x.className)])].filter((cn) => submissions.some((x) => x.className === cn));
+  const curClassFilter = classFilter === '전체' || subClasses.includes(classFilter) ? classFilter : '전체';
+  // 반별로 묶어서(반 이름 순), 그 안에서는 최근 제출이 위로
+  const shownSubs = submissions.filter(inRound).filter((x) => curClassFilter === '전체' || x.className === curClassFilter)
+    .map((x, i) => ({ x, i })).sort((a, b) => a.x.className.localeCompare(b.x.className, 'ko', { numeric: true }) || a.i - b.i).map((o) => o.x);
   const shownResults = sheetResults.filter(inRound);
   const genderOf = (className, name) => cfg?.classes?.find((c) => c.name === className)?.genders?.[name] || '';
   const scoreOf = (className, name, round) => scores.find((x) => x.className === className && x.student === name && x.round === round) || null;
@@ -599,28 +607,36 @@ export default function App() {
     return rest.find((x) => x.status !== '채점완료') || null;
   };
   const gradingNext = grading ? nextUngraded(grading) : null;
-  // 점수표: 반별로 명렬표 순서대로, 회차마다 점수
-  const scoreRounds = cfg?.rounds?.length ? [...new Set([...cfg.rounds, ...scores.map((x) => x.round)])] : [...new Set(scores.map((x) => x.round))];
-  const scoreClasses = [...new Set([...(cfg?.classes || []).map((c) => c.name), ...scores.map((x) => x.className)])].filter(Boolean);
-  const curScoreClass = scoreClasses.includes(scoreClass) ? scoreClass : scoreClasses[0] || '';
-  const scoreRowsFor = (className) => {
-    const cls = cfg?.classes?.find((c) => c.name === className);
-    const names = [...new Set([...(cls?.students || []), ...scores.filter((x) => x.className === className).map((x) => x.student)])];
-    return names.map((name, i) => {
-      const cells = scoreRounds.map((r) => scoreOf(className, name, r));
-      return { no: cls?.students?.includes(name) ? cls.students.indexOf(name) + 1 : '', name, gender: genderOf(className, name) || cells.find((c) => c?.gender)?.gender || '', cells, key: `${name}-${i}` };
+  // 채점판: 명렬표에서 바로 채점. 누른 순서대로 저장하고 화면에는 바로 반영
+  const boardRounds = cfg?.rounds?.length ? cfg.rounds : [DEFAULT_ROUND];
+  const setScore = (row) => {
+    setScores((list) => {
+      const i = list.findIndex((x) => x.className === row.className && x.student === row.student && x.round === row.round);
+      const next = { id: i >= 0 ? list[i].id : `local-${row.className}-${row.student}-${row.round}`, memo: '', submissionId: i >= 0 ? list[i].submissionId : null, ...row };
+      return i >= 0 ? list.map((x, k) => (k === i ? next : x)) : [...list, next];
     });
+    setScoreSaving(true);
+    scoreQueue.current = scoreQueue.current.then(() => saveScores(null, [row])).catch((e) => { setToast('점수 저장 실패: ' + (e?.message || '') + ' 새로고침 후 다시 해 주세요.'); });
+    const mine = scoreQueue.current;
+    mine.then(() => { if (scoreQueue.current === mine) setScoreSaving(false); });
   };
   const exportScores = () => {
-    const sheets = scoreClasses.map((cn) => ({
-      name: cn,
-      rows: scoreRowsFor(cn).map((row) => {
-        const o = { 번호: row.no, 이름: row.name, 성별: row.gender };
-        scoreRounds.forEach((r, k) => { const c = row.cells[k]; o[`${r} 성공`] = c ? c.count : ''; o[`${r} 만점기준`] = c ? c.max : ''; o[`${r} 만점`] = c ? (c.count >= c.max ? 'O' : '') : ''; });
-        return o;
-      }),
-    })).filter((sh) => sh.rows.length);
-    if (!sheets.length) { setToast('아직 점수가 없습니다.'); return; }
+    const classNames = [...new Set([...(cfg?.classes || []).map((c) => c.name), ...scores.map((x) => x.className)])].filter(Boolean);
+    const sheets = classNames.map((cn) => {
+      const cls = cfg?.classes?.find((c) => c.name === cn);
+      const names = [...new Set([...(cls?.students || []), ...scores.filter((x) => x.className === cn && x.round !== PARTICIPATION_ROUND).map((x) => x.student)])];
+      return {
+        name: cn,
+        rows: names.map((name) => {
+          const st = studentStatus({ className: cn, name, gender: cls?.genders?.[name] || '', rounds: boardRounds, rules, scores, submissions });
+          const o = { 번호: cls?.numbers?.[name] ?? '', 이름: name, 성별: st.gender };
+          st.rounds.forEach((c) => { o[`${c.round} 개수`] = c.count ?? ''; o[`${c.round} 기준`] = c.max ?? ''; o[`${c.round} 성공`] = c.done ? 'O' : ''; });
+          o['성공 영상'] = st.successes; o['참여'] = st.participated ? '참여' : '미참여'; o['성취도'] = st.grade.level; o['배점'] = st.grade.points;
+          return o;
+        }),
+      };
+    }).filter((sh) => sh.rows.length);
+    if (!sheets.length) { setToast('명렬표가 없습니다.'); return; }
     exportSheetsToExcel(sheets, '캐치볼_점수표');
   };
 
@@ -792,19 +808,28 @@ export default function App() {
             <button type="button" className="cb-link" style={{ padding: 0, marginLeft: 'auto' }} onClick={() => refreshFromServer().catch((e) => setToast(e?.message || '새로고침 실패'))}>새로고침</button>
           </h2>
           {roundTabs}
+          {subClasses.length > 1 && (
+            <div className="cb-round-tabs">
+              {['전체', ...subClasses].map((cn) => <button key={cn} type="button" className={curClassFilter === cn ? 'on' : ''} onClick={() => setClassFilter(cn)}>{cn}{cn !== '전체' ? ` (${submissions.filter(inRound).filter((x) => x.className === cn).length})` : ''}</button>)}
+            </div>
+          )}
           {submissions.length === 0 ? (
             <p className="cb-note">아직 제출된 영상이 없습니다. 학생 제출 페이지 주소를 학생들에게 보내 주세요: <code>{new URL('./', window.location.href).toString()}</code> (학생은 같은 주소에서 "학생 제출" 화면을 씁니다)</p>
           ) : (
             <ul className="cb-sub-list">
-              {shownSubs.length === 0 && <p className="cb-note">이 회차에는 제출된 영상이 없습니다.</p>}
-              {shownSubs.map((it) => (
-                <li key={it.id} className={it.status === '채점완료' ? 'graded' : ''}>
+              {shownSubs.length === 0 && <p className="cb-note">여기에 해당하는 제출 영상이 없습니다.</p>}
+              {shownSubs.map((it, idx) => (
+                <Fragment key={it.id}>
+                {curClassFilter === '전체' && subClasses.length > 1 && (idx === 0 || shownSubs[idx - 1].className !== it.className) && (
+                  <li className="cb-group">{it.className} <span className="cb-sub">{shownSubs.filter((x) => x.className === it.className).length}건 · 미채점 {shownSubs.filter((x) => x.className === it.className && x.status !== '채점완료').length}건</span></li>
+                )}
+                <li className={it.status === '채점완료' ? 'graded' : ''}>
                   <div>
                     <div><b>{it.student1} · {it.student2}</b> <span className="cb-sub">{it.className}</span>
                       <span className="cb-pill round">{it.round}</span><span className={`cb-pill ${it.status === '채점완료' ? 'done' : ''}`}>{it.status || '미채점'}</span></div>
                     <div className="meta">{it.date} · {it.sizeMb}MB{it.durationSec ? ` · ${fmtTime(it.durationSec)}` : ''}{it.playerMarks?.length === 2 ? ' · 학생 자리 표시됨' : ''}{it.autoSuccess != null ? ` · 촬영 중 자동 카운트: 성공 ${it.autoSuccess} · 실패 ${it.autoFail}` : ''}{it.driveLink ? <> · <a href={it.driveLink} target="_blank" rel="noreferrer">드라이브에서 보기</a></> : ''}</div>
                     {[it.student1, it.student2].some((n) => scoreOf(it.className, n, it.round)) && (
-                      <div className="meta">{[it.student1, it.student2].map((n) => { const sc = scoreOf(it.className, n, it.round); return sc ? <span key={n} className={`cb-score-chip ${sc.count >= sc.max ? 'full' : ''}`}>{n} {sc.count}/{sc.max}{sc.count >= sc.max ? ' 만점' : ''}</span> : <span key={n} className="cb-score-chip">{n} -</span>; })}</div>
+                      <div className="meta">{[it.student1, it.student2].map((n) => { const sc = scoreOf(it.className, n, it.round); const mx = sc ? (maxFor(rules, it.round, sc.gender || genderOf(it.className, n)) ?? sc.max) : null; return sc ? <span key={n} className={`cb-score-chip ${sc.count >= mx ? 'full' : ''}`}>{n} {sc.count}/{mx}{sc.count >= mx ? ' 성공' : ''}</span> : <span key={n} className="cb-score-chip">{n} -</span>; })}</div>
                     )}
                   </div>
                   <div className="cb-row" style={{ margin: 0 }}>
@@ -814,39 +839,21 @@ export default function App() {
                     <button type="button" className="cb-x" title="영상 지우기" onClick={() => removeSubmission(it)}>✕</button>
                   </div>
                 </li>
+                </Fragment>
               ))}
             </ul>
           )}
         </section>
       )}
 
-      {/* 점수표 (로그인 시) */}
+      {/* 채점판 (로그인 시): 명렬표에서 바로 채점 */}
       {apiReady && (
         <section className="cb-card">
-          <h2>📊 점수표 <span className="cb-sub">직접 채점한 성공 개수 · 초록색은 만점</span>
+          <h2>📊 반별 채점표 <span className="cb-sub">명렬표에서 바로 체크 · 성취도 자동 계산</span>
             <button type="button" className="cb-link" style={{ padding: 0, marginLeft: 'auto' }} onClick={exportScores}>📥 엑셀로 내려받기</button>
           </h2>
-          {!scoresReady && <p className="cb-warn">⚠️ 점수를 저장할 표가 아직 없습니다. 수파베이스 SQL Editor 에서 <code>supabase/catchball_v4_scores.sql</code> 을 실행해 주세요.</p>}
-          {scoreClasses.length === 0 ? <p className="cb-note">명렬표를 넣거나 채점을 시작하면 여기에 반별 점수가 모입니다.</p> : (
-            <>
-              <div className="cb-round-tabs">
-                {scoreClasses.map((cn) => <button key={cn} type="button" className={curScoreClass === cn ? 'on' : ''} onClick={() => setScoreClass(cn)}>{cn}</button>)}
-              </div>
-              <div className="cb-table-wrap">
-                <table className="cb-table">
-                  <thead><tr><th>번호</th><th>이름</th><th>성별</th>{scoreRounds.map((r) => <th key={r}>{r}</th>)}</tr></thead>
-                  <tbody>
-                    {scoreRowsFor(curScoreClass).map((row) => (
-                      <tr key={row.key}>
-                        <td>{row.no}</td><td>{row.name}</td><td>{row.gender || '-'}</td>
-                        {row.cells.map((c, k) => <td key={scoreRounds[k]} className={c && c.count >= c.max ? 'full' : ''}>{c ? `${c.count}/${c.max}${c.count >= c.max ? ' 만점' : ''}` : (row.gender ? `-/${maxFor(rules, scoreRounds[k], row.gender)}` : '-')}</td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+          <ScoreBoard classes={cfg?.classes || []} rounds={boardRounds} rules={rules} scores={scores} submissions={submissions}
+            ready={scoresReady} saving={scoreSaving} onSet={setScore} onOpenVideo={(sub) => setGrading(sub)} onExport={exportScores} />
         </section>
       )}
 
@@ -868,7 +875,7 @@ export default function App() {
                 </label>
               </div>
               <div className="cb-slider-group">
-                <div className="cb-slider-title">만점 기준 <small>(성공 개수. 채점 화면의 체크 칸 수가 됩니다)</small></div>
+                <div className="cb-slider-title">성공 기준 <small>(이 개수를 다 채우면 그 회차 성공. 채점 화면의 체크 칸 수가 됩니다)</small></div>
                 <div className="cb-rule-grid">
                   {[...new Set(cfgDraft.roundsText.split(/\r?\n/).map((x) => x.trim()).filter(Boolean))].map((r) => {
                     const cur = cfgDraft.rules?.[r] || { 남: 10, 여: 5 };
@@ -882,8 +889,8 @@ export default function App() {
                   })}
                 </div>
               </div>
-              <label>명렬표 <span className="cb-sub">이름 뒤에 (남)/(여)를 붙이면 채점할 때 만점 기준이 자동으로 골라집니다. 예: 김민수(남), 이영희(여). 반 이름 줄("1학년 3반") 다음 줄에 이름들을 쉼표나 띄어쓰기로. 학생은 여기서 골라 제출합니다. 비워 두면 이름을 직접 적습니다.</span>
-                <textarea value={cfgDraft.roster} onChange={(e) => setCfgDraft({ ...cfgDraft, roster: e.target.value })} placeholder={'1학년 3반\n김민수, 이영희, 박지훈\n1학년 4반\n...'} />
+              <label>명렬표 <span className="cb-sub">엑셀 명렬표(학년·반·번호·성명·성별)를 그대로 복사해 붙여 넣으면 자동으로 바뀝니다. 직접 적을 때는 번호.이름(성별) 꼴로. 예: 1.김민수(남), 2.이영희(여). 반 이름 줄("1학년 3반") 다음 줄에 이름들을 쉼표나 띄어쓰기로. 학생은 여기서 골라 제출합니다. 비워 두면 이름을 직접 적습니다.</span>
+                <textarea value={cfgDraft.roster} onChange={(e) => { const conv = rosterFromTable(e.target.value); if (conv) setCfgMsg('엑셀 표를 명렬표 형식으로 바꿨습니다. 아래 인원을 확인하고 "설정 저장"을 누르세요.'); setCfgDraft({ ...cfgDraft, roster: conv || e.target.value }); }} placeholder={'1학년 3반\n김민수, 이영희, 박지훈\n1학년 4반\n...'} />
               </label>
               <p className="cb-note" style={{ margin: 0 }}>지금 글로 읽히는 명렬표: {parseRoster(cfgDraft.roster).map((c) => { const g = Object.values(c.genders); return `${c.name} ${c.students.length}명${g.length ? `(남 ${g.filter((x) => x === '남').length}·여 ${g.filter((x) => x === '여').length})` : ''}`; }).join(' · ') || '(없음)'}</p>
               <label>촬영 안내 <span className="cb-sub">학생 화면 맨 위에 보입니다. 비워 두면 기본 안내.</span>

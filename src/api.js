@@ -63,15 +63,33 @@ export const DEFAULT_GUIDE = '두 사람이 옆모습으로 한 화면에 다 �
 
 function rowsToMap(rows) { const m = {}; for (const r of rows || []) m[r.key] = r.value ?? ''; return m; }
 
-// 이름 뒤의 성별 표시 "(남)" "(여)" 떼기 → { name, gender }
-const GENDER_RE = /^(.+?)\s*[(（]\s*(남|여)\s*[)）]$/;
+// 명렬표의 학생 한 칸: "17.김민수(남)" → { no: 17, name: '김민수', gender: '남' }. 번호와 성별은 없어도 됨
+const STUDENT_RE = /^(?:(\d{1,3})\s*[.)]\s*)?(.+?)\s*(?:[(（]\s*(남|여)\s*[)）])?$/;
 export function splitGender(token) {
-  const m = GENDER_RE.exec(String(token || '').trim());
-  return m ? { name: m[1].trim(), gender: m[2] } : { name: String(token || '').trim(), gender: '' };
+  const m = STUDENT_RE.exec(String(token || '').trim());
+  if (!m) return { no: null, name: String(token || '').trim(), gender: '' };
+  return { no: m[1] ? Number(m[1]) : null, name: m[2].trim(), gender: m[3] || '' };
+}
+
+// 엑셀 명렬표(학년·반·번호·성명·성별이 옆으로 반복되는 표)를 붙여 넣으면 앱의 명렬표 형식으로 바꿈.
+// 표가 아니면 null. 예: "1학년\t1\t1\t강윤\t남\t\t1학년\t2\t1\t강예은\t여" → "1학년 1반\n1.강윤(남)\n1학년 2반\n1.강예은(여)"
+export function rosterFromTable(text) {
+  const re = /(\d+)\s*학년\s*\t\s*(\d+)\s*(?:반)?\s*\t\s*(\d+)\s*\t\s*([^\t\n]+?)\s*\t\s*(남|여)(?=\s|$)/g;
+  const byClass = new Map();
+  let m, n = 0;
+  while ((m = re.exec(String(text || '')))) {
+    const key = `${m[1]}학년 ${m[2]}반`;
+    if (!byClass.has(key)) byClass.set(key, []);
+    byClass.get(key).push({ no: Number(m[3]), name: m[4].trim(), gender: m[5] });
+    n++;
+  }
+  if (n < 3) return null;
+  const keys = [...byClass.keys()].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
+  return keys.map((k) => `${k}\n${byClass.get(k).sort((a, b) => a.no - b.no).map((x) => `${x.no}.${x.name}(${x.gender})`).join(', ')}`).join('\n');
 }
 
 // 명렬표 글: "1학년 3반" 줄 다음에 이름들(쉼표·띄어쓰기·줄바꿈 구분). 반 줄은 "반"으로 끝나거나 #, [ 로 시작.
-// 이름 뒤에 (남)/(여)를 붙이면 채점할 때 만점 기준을 자동으로 고름. 예: "김민수(남), 이영희(여)"
+// 이름 뒤에 (남)/(여)를 붙이면 채점할 때 만점 기준을 자동으로 고름. 앞에 "번호."를 붙이면 출석번호. 예: "1.김민수(남), 2.이영희(여)"
 export function parseRoster(text) {
   const classes = [];
   let cur = null;
@@ -79,16 +97,17 @@ export function parseRoster(text) {
     const line = raw.trim();
     if (!line) continue;
     if (/^[#[]/.test(line) || /반\s*\]?\s*$/.test(line)) {
-      cur = { name: line.replace(/^[#[]\s*|\s*\]$/g, '').trim(), students: [], genders: {} };
+      cur = { name: line.replace(/^[#[]\s*|\s*\]$/g, '').trim(), students: [], genders: {}, numbers: {} };
       classes.push(cur);
       continue;
     }
-    if (!cur) { cur = { name: '', students: [], genders: {} }; classes.push(cur); }
+    if (!cur) { cur = { name: '', students: [], genders: {}, numbers: {} }; classes.push(cur); }
     for (const n of line.split(/[,，、·/\s]+/)) {
-      const { name: nm, gender } = splitGender(n);
+      const { no, name: nm, gender } = splitGender(n);
       if (!nm) continue;
       if (!cur.students.includes(nm)) cur.students.push(nm);
       if (gender) cur.genders[nm] = gender;
+      cur.numbers[nm] = no ?? cur.students.indexOf(nm) + 1;
     }
   }
   return classes.filter((c) => c.students.length);
@@ -101,7 +120,7 @@ function parseRounds(text) {
 }
 
 // 만점 기준: { 회차: { 남: 개수, 여: 개수 } }
-export const DEFAULT_RULES = { '수행평가 1': { 남: 10, 여: 5 }, '수행평가 2': { 남: 8, 여: 5 } };
+export const DEFAULT_RULES = { '수행평가 1': { 남: 10, 여: 5 }, '수행평가 2': { 남: 10, 여: 5 } };
 const FALLBACK_RULE = { 남: 10, 여: 5 };
 function parseRules(text) {
   let obj = null;

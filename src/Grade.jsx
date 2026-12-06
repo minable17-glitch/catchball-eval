@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchVideo, maxFor, saveScores } from './api.js';
 
-// 선생님 직접 채점: 영상을 보면서 학생마다 성공 개수를 체크. 다 채우면 만점.
+// 선생님 직접 채점: 영상을 보면서 학생마다 성공 개수를 체크. 다 채우면 그 회차 성공.
 // 만점 기준은 회차·성별로 정해짐 (설정의 "만점 기준").
 const SPEEDS = [0.5, 1, 1.5, 2];
 
@@ -107,7 +107,7 @@ export default function Grade({ submission, rules, genderOf, scores, scoresReady
               <span className="cb-gender">
                 {['남', '여'].map((g) => <button key={g} type="button" className={r.gender === g ? 'on' : ''} onClick={() => update(i, { gender: g })}>{g}</button>)}
               </span>
-              {max != null && <span className="cb-grade-score"><b>{r.count}</b> / {max}{full ? ' · 만점 ✅' : ''}</span>}
+              {max != null && <span className="cb-grade-score"><b>{r.count}</b> / {max}{full ? ' · 성공 ✅' : ''}</span>}
               {r.prev && <span className="cb-sub">저장된 점수 {r.prev.count}/{r.prev.max}</span>}
             </div>
             {max == null ? <p className="cb-note" style={{ margin: 0 }}>성별을 고르면 체크 칸이 나옵니다. (명렬표 이름 뒤에 (남)/(여)를 적어 두면 자동으로 골라집니다)</p> : (
@@ -115,7 +115,7 @@ export default function Grade({ submission, rules, genderOf, scores, scoresReady
                 {Array.from({ length: max }, (_, k) => k + 1).map((n) => (
                   <button key={n} type="button" className={n <= r.count ? 'on' : ''} onClick={() => update(i, { count: r.count === n ? n - 1 : n })} aria-label={`${r.name} ${n}개`}>{n <= r.count ? '✓' : n}</button>
                 ))}
-                <button type="button" className="cb-btn ghost" onClick={() => update(i, { count: max })}>만점</button>
+                <button type="button" className="cb-btn ghost" onClick={() => update(i, { count: max })}>다 채우기</button>
                 <button type="button" className="cb-btn ghost" onClick={() => update(i, { count: 0 })}>0</button>
               </div>
             )}

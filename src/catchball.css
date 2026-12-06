@@ -223,3 +223,31 @@ input[type="range"] { width: 100%; accent-color: var(--cb-accent-dark); }
 .cb-rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 .cb-rule-grid > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cb-rule-grid input { width: 64px; }
+
+/* 명렬표 채점판 */
+.cb-board { display: flex; flex-direction: column; gap: 6px; }
+.cb-board-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 10px; border: 1px solid var(--cb-line); border-radius: 10px; background: #fff; border-left: 5px solid #d9d6cc; }
+.cb-board-row.grade-10 { border-left-color: #34c759; }
+.cb-board-row.grade-8 { border-left-color: #f5b301; }
+.cb-board-row.grade-6 { border-left-color: #ff8a3d; }
+.cb-board-who { display: flex; align-items: center; gap: 6px; min-width: 120px; }
+.cb-board-no { display: inline-block; min-width: 22px; text-align: right; color: var(--cb-muted); font-size: 0.85rem; }
+.cb-board-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; background: #faf9f5; }
+.cb-board-cell.done { background: #eaf8ee; }
+.cb-board-round { font-size: 0.8rem; color: var(--cb-muted); white-space: nowrap; }
+.cb-board-cell.done .cb-board-round { color: #1b6b32; font-weight: 700; }
+.cb-tally.small { gap: 3px; flex-wrap: nowrap; }
+.cb-tally.small > button:not(.cb-btn) { width: 28px; height: 30px; border-radius: 7px; border-width: 1.5px; font-size: 0.8rem; }
+.cb-board-video { padding: 0; font-size: 0.8rem; }
+.cb-board-video.todo { color: #c2410c; font-weight: 700; }
+.cb-board-grade { margin-left: auto; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.cb-board-level { display: inline-block; min-width: 30px; text-align: center; padding: 2px 8px; border-radius: 999px; background: #f1efe7; font-weight: 700; }
+.grade-10 .cb-board-level { background: #34c759; color: #fff; }
+.grade-8 .cb-board-level { background: #f5b301; color: #2b2000; }
+.grade-6 .cb-board-level { background: #ff8a3d; color: #fff; }
+.cb-board-join { font: inherit; font-size: 0.78rem; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--cb-line); background: #fff; color: var(--cb-muted); cursor: pointer; }
+.cb-sub-list li.cb-group { background: transparent; border: none; padding: 6px 2px 0; font-weight: 700; display: block; }
+@media (max-width: 640px) {
+  .cb-tally.small { flex-wrap: wrap; }
+  .cb-board-grade { margin-left: 0; width: 100%; }
+}
