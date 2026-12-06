@@ -251,3 +251,6 @@ input[type="range"] { width: 100%; accent-color: var(--cb-accent-dark); }
   .cb-tally.small { flex-wrap: wrap; }
   .cb-board-grade { margin-left: 0; width: 100%; }
 }
+
+.cb-grade-row.locked { background: #f6f5f0; }
+.cb-move-round { padding: 6px 10px; background: #faf9f5; border-radius: 10px; }

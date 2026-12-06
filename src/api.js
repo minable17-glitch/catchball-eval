@@ -1,7 +1,7 @@
 // 수파베이스(저장소 + 데이터베이스)와 통신하는 부분.
 // 영상은 storage 버킷 catchball-videos 에, 제출 목록·채점 결과는 RPC(supabase/catchball.sql)로 저장.
 import { supabase, supabaseAnonKey, supabaseUrl, VIDEO_BUCKET } from './supabase.js';
-import { fetchDriveVideo, trashDriveFile, uploadToDrive } from './drive.js';
+import { fetchDriveVideo, moveDriveFile, trashDriveFile, uploadToDrive } from './drive.js';
 import { keepAwake } from './keepAwake.js';
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 버킷 파일 크기 제한
@@ -151,6 +151,7 @@ function normalizeSettings(m) {
     rounds: parseRounds(m.rounds),
     openRound: (m.open_round || '').trim() || parseRounds(m.rounds)[0] || DEFAULT_ROUND,
     driveEmail: m.drive_email || '',
+    driveRootId: m.drive_root_id || '',
     signupCode: m.signup_code || '',
   };
 }
@@ -406,4 +407,27 @@ export async function saveScores(submissionId, scores) {
 
 export async function deleteScore(id) {
   return rpc('catchball_delete_score', { p_id: id });
+}
+
+// 회차를 잘못 골라 낸 영상을 다른 회차로 옮김: 제출 기록(+그 영상으로 채점한 점수) → 드라이브 파일도 그 회차 폴더로.
+// 드라이브 폴더 옮기기는 실패해도 기록은 이미 옮겨졌으므로 note 로만 알림.
+export async function moveSubmissionRound(item, round, { driveRootId = '' } = {}) {
+  let res;
+  try {
+    res = await rpc('catchball_move_submission', { p_id: item.id, p_round: round });
+  } catch (e) {
+    if (/catchball_move_submission|schema cache|function/i.test(e?.message || '')) throw new Error('회차 옮기기 기능이 서버에 아직 없습니다. 수파베이스 SQL Editor 에서 supabase/catchball_v5_move_round.sql 을 실행해 주세요.');
+    throw e;
+  }
+  let note = '';
+  if (isDrivePath(item.path)) {
+    try {
+      if (!driveRootId) throw new Error('드라이브 폴더 정보 없음');
+      await moveDriveFile({ fileId: item.path.slice('drive:'.length), rootId: driveRootId, pathNames: [round, item.className || '반 미입력', item.date || ''].filter(Boolean) });
+    } catch (e) {
+      console.warn('드라이브 폴더 옮기기 실패', e);
+      note = '기록은 옮겼지만 드라이브 파일은 원래 폴더에 그대로 있습니다. (' + (e?.message || '') + ')';
+    }
+  }
+  return { oldRound: res?.old_round, newRound: res?.new_round || round, movedScores: res?.moved_scores || 0, note };
 }

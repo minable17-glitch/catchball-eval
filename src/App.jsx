@@ -3,7 +3,7 @@ import { DEFAULT_BALL_PARAMS, DEFAULT_EVENT_PARAMS, detectEvents, makeColorMask,
 import { analyzeVideo, previewMask } from './analyzer.js';
 import { loadPoseLandmarker } from './pose.js';
 import { addRecord, deleteRecord, exportRecordsToExcel, exportSheetsToExcel, loadRecords, todayKST } from './records.js';
-import { DEFAULT_GUIDE, DEFAULT_ROUND, deleteSubmission, fetchVideo, getSavedTeacherUsername, getSettings, listLabelCounts, listResults, listScores, listSubmissions, maxFor, parseRoster, rosterFromTable, saveScores, saveResult, setSetting, teacherLogin, teacherLogout, teacherMe, teacherSignup } from './api.js';
+import { DEFAULT_GUIDE, DEFAULT_ROUND, deleteSubmission, moveSubmissionRound, fetchVideo, getSavedTeacherUsername, getSettings, listLabelCounts, listResults, listScores, listSubmissions, maxFor, parseRoster, rosterFromTable, saveScores, saveResult, setSetting, teacherLogin, teacherLogout, teacherMe, teacherSignup } from './api.js';
 import { disconnectDrive as driveDisconnect, driveStatus, startDriveConnect } from './drive.js';
 import Label from './Label.jsx';
 import Grade from './Grade.jsx';
@@ -601,10 +601,11 @@ export default function App() {
   const scoreOf = (className, name, round) => scores.find((x) => x.className === className && x.student === name && x.round === round) || null;
   const rules = cfg?.scoreRules || {};
   // 채점 중인 영상 다음으로 넘어갈 영상: 목록에서 아래쪽의 미채점 → 없으면 위쪽의 미채점
+  const isGraded = (it) => it.status === '채점완료' || [it.student1, it.student2].every((n) => scoreOf(it.className, n, it.round));
   const nextUngraded = (cur) => {
     const i = shownSubs.findIndex((x) => x.id === cur.id);
     const rest = [...shownSubs.slice(i + 1), ...shownSubs.slice(0, Math.max(0, i))];
-    return rest.find((x) => x.status !== '채점완료') || null;
+    return rest.find((x) => !isGraded(x)) || null;
   };
   const gradingNext = grading ? nextUngraded(grading) : null;
   // 채점판: 명렬표에서 바로 채점. 누른 순서대로 저장하고 화면에는 바로 반영
@@ -619,6 +620,13 @@ export default function App() {
     scoreQueue.current = scoreQueue.current.then(() => saveScores(null, [row])).catch((e) => { setToast('점수 저장 실패: ' + (e?.message || '') + ' 새로고침 후 다시 해 주세요.'); });
     const mine = scoreQueue.current;
     mine.then(() => { if (scoreQueue.current === mine) setScoreSaving(false); });
+  };
+  // 회차를 잘못 골라 낸 영상 옮기기 (채점 화면에서)
+  const moveRound = async (item, target) => {
+    const r = await moveSubmissionRound(item, target, { driveRootId: cfg?.driveRootId || '' });
+    await refreshFromServer();
+    setGrading((g) => (g && g.id === item.id ? { ...g, round: r.newRound } : g));
+    setToast(r.note || `"${r.newRound}"(으)로 옮겼습니다.${r.movedScores ? ` 채점해 둔 점수 ${r.movedScores}건도 함께 옮겼습니다.` : ''}`);
   };
   const exportScores = () => {
     const classNames = [...new Set([...(cfg?.classes || []).map((c) => c.name), ...scores.map((x) => x.className)])].filter(Boolean);
@@ -683,7 +691,8 @@ export default function App() {
 
       {grading && (
         <section className="cb-card">
-          <Grade key={grading.id} submission={grading} rules={rules} genderOf={genderOf} scores={scores} scoresReady={scoresReady}
+          <Grade key={`${grading.id}|${grading.round}`} submission={grading} rules={rules} genderOf={genderOf} scores={scores} scoresReady={scoresReady}
+            rounds={boardRounds} onMoveRound={(target) => moveRound(grading, target)}
             onClose={() => setGrading(null)} onSaved={() => refreshFromServer().catch(() => {})}
             onNext={gradingNext ? () => setGrading(gradingNext) : null} />
         </section>
@@ -821,19 +830,19 @@ export default function App() {
               {shownSubs.map((it, idx) => (
                 <Fragment key={it.id}>
                 {curClassFilter === '전체' && subClasses.length > 1 && (idx === 0 || shownSubs[idx - 1].className !== it.className) && (
-                  <li className="cb-group">{it.className} <span className="cb-sub">{shownSubs.filter((x) => x.className === it.className).length}건 · 미채점 {shownSubs.filter((x) => x.className === it.className && x.status !== '채점완료').length}건</span></li>
+                  <li className="cb-group">{it.className} <span className="cb-sub">{shownSubs.filter((x) => x.className === it.className).length}건 · 미채점 {shownSubs.filter((x) => x.className === it.className && !isGraded(x)).length}건</span></li>
                 )}
-                <li className={it.status === '채점완료' ? 'graded' : ''}>
+                <li className={isGraded(it) ? 'graded' : ''}>
                   <div>
                     <div><b>{it.student1} · {it.student2}</b> <span className="cb-sub">{it.className}</span>
-                      <span className="cb-pill round">{it.round}</span><span className={`cb-pill ${it.status === '채점완료' ? 'done' : ''}`}>{it.status || '미채점'}</span></div>
+                      <span className="cb-pill round">{it.round}</span><span className={`cb-pill ${isGraded(it) ? 'done' : ''}`}>{it.status === '채점완료' ? '채점완료' : isGraded(it) ? '점수 있음' : '미채점'}</span></div>
                     <div className="meta">{it.date} · {it.sizeMb}MB{it.durationSec ? ` · ${fmtTime(it.durationSec)}` : ''}{it.playerMarks?.length === 2 ? ' · 학생 자리 표시됨' : ''}{it.autoSuccess != null ? ` · 촬영 중 자동 카운트: 성공 ${it.autoSuccess} · 실패 ${it.autoFail}` : ''}{it.driveLink ? <> · <a href={it.driveLink} target="_blank" rel="noreferrer">드라이브에서 보기</a></> : ''}</div>
                     {[it.student1, it.student2].some((n) => scoreOf(it.className, n, it.round)) && (
                       <div className="meta">{[it.student1, it.student2].map((n) => { const sc = scoreOf(it.className, n, it.round); const mx = sc ? (maxFor(rules, it.round, sc.gender || genderOf(it.className, n)) ?? sc.max) : null; return sc ? <span key={n} className={`cb-score-chip ${sc.count >= mx ? 'full' : ''}`}>{n} {sc.count}/{mx}{sc.count >= mx ? ' 성공' : ''}</span> : <span key={n} className="cb-score-chip">{n} -</span>; })}</div>
                     )}
                   </div>
                   <div className="cb-row" style={{ margin: 0 }}>
-                    <button type="button" className="cb-btn" onClick={() => setGrading(it)} disabled={busy}>{it.status === '채점완료' ? '다시 채점' : '채점'}</button>
+                    <button type="button" className="cb-btn" onClick={() => setGrading(it)} disabled={busy}>{isGraded(it) ? '다시 보기' : '채점'}</button>
                     <button type="button" className="cb-btn ghost" onClick={() => gradeSubmission(it)} disabled={busy || fetchingId != null} title="공과 손을 자동으로 찾아 세어 보기 (참고용)">{fetchingId === it.id ? (fetchPct != null ? `가져오는 중 ${fetchPct}%` : '가져오는 중...') : '자동 분석'}</button>
                     <button type="button" className="cb-btn ghost" onClick={() => setLabeling(it)} disabled={busy} title="학습 자료 만들기">{labelCounts[it.id]?.n ? `공 표시 ${labelCounts[it.id].n}장면` : '공 표시'}</button>
                     <button type="button" className="cb-x" title="영상 지우기" onClick={() => removeSubmission(it)}>✕</button>

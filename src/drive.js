@@ -267,3 +267,32 @@ export async function trashDriveFile(fileId) {
   });
   if (!res.ok && res.status !== 404) throw new Error(`드라이브 영상 삭제 실패 (${res.status})`);
 }
+
+// ── 선생님: 드라이브 파일을 다른 폴더로 옮기기 (회차를 잘못 골라 낸 영상 정리용) ──
+// 엣지 함수가 폴더 이름을 만들 때와 같은 규칙 (쓸 수 없는 글자는 빈칸으로)
+const cleanName = (s, max = 30) => String(s ?? '').replace(/[\\/:*?"<>|\n\r\t]/g, ' ').trim().slice(0, max);
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+/** rootId 아래 pathNames(예: [회차, 반, 날짜]) 폴더를 찾거나 만들고, 파일을 그 안으로 옮김 */
+export async function moveDriveFile({ fileId, rootId, pathNames }) {
+  if (!fileId || !rootId) throw new Error('드라이브 폴더 정보가 없습니다.');
+  const { token, apiBase } = await teacherToken();
+  const H = { Authorization: `Bearer ${token}` };
+  const api = async (path, init = {}) => {
+    const res = await fetch(`${apiBase}/drive/v3/${path}`, { ...init, headers: { ...H, ...(init.body ? { 'Content-Type': 'application/json' } : {}) } });
+    if (!res.ok) { if (res.status === 401) tokenCache = null; throw new Error(`드라이브 오류 (${res.status})`); }
+    return res.json();
+  };
+  let parent = rootId;
+  for (const raw of pathNames) {
+    const name = cleanName(raw) || '미입력';
+    const q = `name = '${name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and mimeType = '${FOLDER_MIME}' and trashed = false and '${parent}' in parents`;
+    const found = await api(`files?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=1`);
+    parent = found.files?.[0]?.id || (await api('files?fields=id', { method: 'POST', body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: [parent] }) })).id;
+  }
+  const meta = await api(`files/${encodeURIComponent(fileId)}?fields=parents`);
+  const old = (meta.parents || []).filter((p) => p !== parent);
+  if (!old.length && (meta.parents || []).includes(parent)) return { moved: false };
+  await api(`files/${encodeURIComponent(fileId)}?addParents=${encodeURIComponent(parent)}${old.length ? `&removeParents=${encodeURIComponent(old.join(','))}` : ''}&fields=id`, { method: 'PATCH', body: '{}' });
+  return { moved: true };
+}
