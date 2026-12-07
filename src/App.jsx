@@ -183,7 +183,7 @@ export default function App() {
       setCurrentSubmissionId(item.id);
       pendingMarksRef.current = Array.isArray(item.playerMarks) && item.playerMarks.length === 2 ? item.playerMarks.map((m) => ({ x: Number(m.x), footY: Number(m.footY), name: m.name || null })) : null;
       onPickFile(blob, item.fileName || 'video.webm');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setTimeout(() => document.getElementById('cb-auto-video')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
     } catch (e) {
       setToast(e?.message || '영상을 가져오지 못했습니다.');
     } finally {
@@ -708,8 +708,8 @@ export default function App() {
       )}
 
       {/* 1. 학생 정보 */}
-      <section className="cb-card">
-        <h2>1. 누구를 평가하나요?</h2>
+      <section className="cb-card cb-auto">
+        <h2>🤖 자동 분석 (참고용) <span className="cb-sub">공과 손을 자동으로 찾아 세어 봅니다. 채점은 위의 채점표에서 하세요</span></h2>
         <div className="cb-grid">
           <label>평가일<input type="date" value={info.date} onChange={(e) => setInfo({ ...info, date: e.target.value })} /></label>
           <label>반<input placeholder="예: 1학년 3반" value={info.className} onChange={(e) => setInfo({ ...info, className: e.target.value })} /></label>
@@ -719,7 +719,7 @@ export default function App() {
       </section>
 
       {/* 2. 영상 */}
-      <section className="cb-card">
+      <section className="cb-card cb-auto" id="cb-auto-video">
         <h2>2. 영상 올리기 <span className="cb-sub">올리면 바로 채점이 시작됩니다</span></h2>
         <label
           className={`cb-drop ${busy ? 'is-busy' : ''}`}
@@ -953,7 +953,7 @@ export default function App() {
 
       {/* 3. 결과 */}
       {status === 'done' && (
-        <section className="cb-card">
+        <section className="cb-card cb-auto">
           <h2>3. 채점 결과 <span className="cb-sub">틀린 곳은 눌러서 바로 고칠 수 있어요</span></h2>
           <div className="cb-stats">
             <div className="cb-stat ok"><b>{stats.success}</b><span>성공</span></div>
@@ -985,7 +985,7 @@ export default function App() {
       )}
 
       {/* 4. 기록 */}
-      <section className="cb-card">
+      <section className="cb-card cb-auto">
         <h2>4. 저장된 기록 <span className="cb-sub">{apiReady ? '서버에 저장된 채점 결과' : '이 기기에 저장됩니다'}</span></h2>
         {apiReady && roundTabs}
         {apiReady && (
@@ -1029,7 +1029,7 @@ export default function App() {
         )}
       </section>
 
-      <section className="cb-card cb-tips">
+      <section className="cb-card cb-auto cb-tips">
         <h2>잘 찍는 요령</h2>
         <ul>
           <li>두 아이가 <b>옆모습</b>으로 한 화면에 들어오게, 공이 화면에서 <b>좌우로</b> 오가도록 찍어 주세요.</li>

@@ -264,3 +264,57 @@ input[type="range"] { width: 100%; accent-color: var(--cb-accent-dark); }
 .cb-flag-btn { padding: 6px 10px; opacity: 0.45; }
 .cb-flag-btn.on { opacity: 1; background: #ffe1dd; border-color: #ffb4ab; }
 .cb-review-tab.on { background: #ffe1dd !important; border-color: #ffb4ab !important; color: #a4262c !important; }
+
+/* 선생님 화면 순서: 제출 목록·채점표·설정을 위로, 자동 분석(참고용) 구역은 아래로 */
+.cb-app { display: flex; flex-direction: column; }
+.cb-app > * { order: 0; min-width: 0; }
+.cb-app > .cb-auto { order: 2; }
+.cb-grade, #cb-auto-video { scroll-margin-top: 64px; }
+
+/* ── 폰 화면 (좁은 화면) ── */
+@media (max-width: 640px) {
+  .cb-app { padding: 10px 10px 60px; }
+  .cb-card { padding: 12px; border-radius: 14px; margin-bottom: 10px; }
+  .cb-header h1 { font-size: 1.3rem; }
+  .cb-header p { font-size: 0.88rem; margin-bottom: 10px; }
+  .cb-nav { padding: 6px 10px; }
+  .cb-round-tabs { gap: 5px; }
+  .cb-round-tabs button { padding: 6px 10px; }
+
+  /* 제출 목록: 정보는 위에 한 줄씩, 버튼은 아래 한 줄로 */
+  .cb-sub-list li { grid-template-columns: 1fr; gap: 8px; padding: 10px; }
+  .cb-sub-list li > div:first-child { min-width: 0; line-height: 1.5; }
+  .cb-sub-list li .cb-pill { white-space: nowrap; margin-left: 4px; }
+  .cb-sub-list li > .cb-row { display: flex; flex-wrap: nowrap; gap: 6px; align-items: stretch; }
+  .cb-sub-list li > .cb-row .cb-btn { padding: 9px 8px; font-size: 0.88rem; white-space: nowrap; }
+  .cb-sub-list li > .cb-row .cb-btn:first-child { flex: 1 1 auto; font-size: 0.98rem; }
+  .cb-sub-list li > .cb-row .cb-btn.ghost { flex: 0 0 auto; }
+  .cb-sub-list li > .cb-row .cb-x { flex: 0 0 auto; padding: 6px 8px; }
+
+  /* 반별 채점표: 한 학생이 한 장, 체크 칸은 한 줄에 10칸이 딱 맞게 */
+  .cb-board-row { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 8px; }
+  .cb-board-who { min-width: 0; }
+  .cb-board-cell { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; padding: 6px; }
+  .cb-board-cell .cb-board-round { font-size: 0.82rem; }
+  .cb-board-cell .cb-board-video { grid-column: 2; grid-row: 1; }
+  .cb-board-cell .cb-tally.small { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; width: 100%; }
+  .cb-tally.small > button:not(.cb-btn) { width: auto; height: 36px; font-size: 0.85rem; padding: 0; }
+  .cb-board-grade { margin-left: 0; width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+
+  /* 채점 화면: 체크 칸을 크게, 한 줄에 5칸 */
+  .cb-grade { gap: 10px; }
+  .cb-grade-video { max-height: 46vh; }
+  .cb-grade .cb-speed { padding: 8px 10px; }
+  .cb-grade-row { padding: 10px; }
+  .cb-tally:not(.small) { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .cb-tally:not(.small) > button:not(.cb-btn) { width: auto; height: 50px; font-size: 1.15rem; }
+  .cb-tally:not(.small) > .cb-btn { grid-column: span 2; padding: 10px 6px; }
+  .cb-review-box { padding: 8px; }
+  .cb-review-box .cb-btn { flex: 1 1 100%; }
+  .cb-review-input { min-width: 0; flex: 1 1 100%; }
+  .cb-move-round .cb-btn { flex: 1 1 100%; }
+
+  /* 설정 */
+  .cb-rule-grid { grid-template-columns: 1fr; }
+  .cb-settings { padding: 10px; }
+}
