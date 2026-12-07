@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchVideo, maxFor, saveScores } from './api.js';
+import ReviewMemo from './ReviewMemo.jsx';
 
 // 선생님 직접 채점: 영상을 보면서 학생마다 성공 개수를 체크. 다 채우면 그 회차 성공.
 // 만점 기준은 회차·성별로 정해짐 (설정의 "만점 기준").
@@ -23,17 +24,6 @@ export default function Grade({ submission, rules, genderOf, scores, scoresReady
   const [speed, setSpeed] = useState(1);
   const [saving, setSaving] = useState(false);
   const [moving, setMoving] = useState(false);
-  // 확인 필요 표시와 메모 (저장 버튼과 별개로 바로 저장됨)
-  const [flag, setFlag] = useState(!!submission.reviewFlag);
-  const [note, setNote] = useState(submission.reviewNote || '');
-  const [reviewState, setReviewState] = useState(''); // '' | saving | saved | error 문구
-  const saveReview = async (nextFlag, nextNote) => {
-    if (!onReview) return;
-    setReviewState('saving');
-    try { await onReview(nextFlag, nextNote); setReviewState('saved'); } catch (e) { setReviewState(e?.message || '저장 실패'); }
-  };
-  const toggleFlag = () => { const next = !flag; setFlag(next); saveReview(next, note); };
-  const commitNote = () => { if ((note || '') !== (submission.reviewNote || '') || flag !== !!submission.reviewFlag) { const f = flag || !!note.trim(); setFlag(f); saveReview(f, note); } };
   const videoRef = useRef(null);
   const rootRef = useRef(null);
 
@@ -109,13 +99,7 @@ export default function Grade({ submission, rules, genderOf, scores, scoresReady
         {submission.driveLink && <a href={submission.driveLink} target="_blank" rel="noreferrer" className="cb-sub">드라이브에서 보기</a>}
         <button type="button" className="cb-btn ghost" style={{ marginLeft: 'auto' }} onClick={onClose}>닫기</button>
       </div>
-      {onReview && (
-        <div className={`cb-review-box ${flag ? 'on' : ''}`}>
-          <button type="button" className={`cb-btn ${flag ? 'bad-solid' : 'ghost'}`} onClick={toggleFlag} aria-pressed={flag}>{flag ? '🚩 확인 필요 (끄기)' : '🚩 확인 필요로 표시'}</button>
-          <input className="cb-review-input" placeholder="메모 (예: 공이 화면 밖으로 나감, 다시 볼 것)" maxLength={300} value={note} onChange={(e) => { setNote(e.target.value); setReviewState(''); }} onBlur={commitNote} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }} />
-          {reviewState && <span className="cb-sub">{reviewState === 'saving' ? '저장 중...' : reviewState === 'saved' ? '메모 저장됨' : reviewState}</span>}
-        </div>
-      )}
+      {onReview && <ReviewMemo flag={submission.reviewFlag} note={submission.reviewNote} onSave={onReview} />}
       {onMoveRound && otherRounds.length > 0 && (
         <div className="cb-row cb-move-round" style={{ margin: 0, alignItems: 'center' }}>
           <span className="cb-sub">회차를 잘못 골라 낸 영상이면:</span>

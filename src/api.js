@@ -120,7 +120,7 @@ function parseRounds(text) {
 }
 
 // 만점 기준: { 회차: { 남: 개수, 여: 개수 } }
-export const DEFAULT_RULES = { '수행평가 1': { 남: 10, 여: 5 }, '수행평가 2': { 남: 10, 여: 5 } };
+export const DEFAULT_RULES = { '수행평가 1': { 남: 10, 여: 5 }, '수행평가 2': { 남: 8, 여: 5 } };
 const FALLBACK_RULE = { 남: 10, 여: 5 };
 function parseRules(text) {
   let obj = null;

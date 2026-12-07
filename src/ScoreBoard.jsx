@@ -58,7 +58,7 @@ export default function ScoreBoard({ classes, rounds, rules, scores, submissions
                 </div>
                 {row.rounds.map((cell) => (
                   <div key={cell.round} className={`cb-board-cell ${cell.done ? 'done' : ''}`}>
-                    <span className="cb-board-round">{cell.round}{cell.max != null ? ` ${cell.count ?? 0}/${cell.max}` : ''}{cell.done ? ' ✅' : ''}</span>
+                    <span className="cb-board-round">{cell.round}{cell.max != null ? ` ${Math.min(cell.count ?? 0, cell.max)}/${cell.max}` : ''}{cell.done ? ' ✅' : ''}</span>
                     {cell.max == null ? <span className="cb-sub">성별을 먼저 고르세요</span> : (
                       <span className="cb-tally small">
                         {Array.from({ length: cell.max }, (_, k) => k + 1).map((n) => (

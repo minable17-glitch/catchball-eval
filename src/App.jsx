@@ -7,6 +7,7 @@ import { DEFAULT_GUIDE, DEFAULT_ROUND, deleteSubmission, moveSubmissionRound, se
 import { disconnectDrive as driveDisconnect, driveStatus, startDriveConnect } from './drive.js';
 import Label from './Label.jsx';
 import Grade from './Grade.jsx';
+import ReviewMemo from './ReviewMemo.jsx';
 import ScoreBoard from './ScoreBoard.jsx';
 import { PARTICIPATION_ROUND, studentStatus } from './scoring.js';
 
@@ -89,6 +90,7 @@ export default function App() {
   const [scores, setScores] = useState([]); // 학생별·회차별 점수
   const [scoresReady, setScoresReady] = useState(true); // 점수 표(v4 SQL)가 있는지
   const [classFilter, setClassFilter] = useState('전체'); // 제출 목록을 반별로 보기
+  const [memoOpenId, setMemoOpenId] = useState(null); // 목록에서 메모 쓰는 중인 영상
   const [reviewOnly, setReviewOnly] = useState(false); // 확인 필요로 표시한 영상만 보기
   const [scoreSaving, setScoreSaving] = useState(false);
   const scoreQueue = useRef(Promise.resolve()); // 점수 저장은 누른 순서대로
@@ -860,9 +862,14 @@ export default function App() {
                     <button type="button" className="cb-btn" onClick={() => setGrading(it)} disabled={busy}>{isGraded(it) ? '다시 보기' : '채점'}</button>
                     <button type="button" className="cb-btn ghost" onClick={() => gradeSubmission(it)} disabled={busy || fetchingId != null} title="공과 손을 자동으로 찾아 세어 보기 (참고용)">{fetchingId === it.id ? (fetchPct != null ? `가져오는 중 ${fetchPct}%` : '가져오는 중...') : '자동 분석'}</button>
                     <button type="button" className="cb-btn ghost" onClick={() => setLabeling(it)} disabled={busy} title="학습 자료 만들기">{labelCounts[it.id]?.n ? `공 표시 ${labelCounts[it.id].n}장면` : '공 표시'}</button>
-                    <button type="button" className={`cb-btn ghost cb-flag-btn ${it.reviewFlag ? 'on' : ''}`} title={it.reviewFlag ? '확인 필요 표시 끄기' : '확인 필요로 표시'} onClick={() => markReview(it, !it.reviewFlag, it.reviewNote).catch((e) => setToast(e?.message || '표시 저장 실패'))}>🚩</button>
+                    <button type="button" className={`cb-btn ghost cb-flag-btn ${it.reviewFlag ? 'on' : ''}`} title="확인 필요 표시·메모 쓰기" aria-expanded={memoOpenId === it.id} onClick={() => setMemoOpenId((v) => (v === it.id ? null : it.id))}>🚩</button>
                     <button type="button" className="cb-x" title="영상 지우기" onClick={() => removeSubmission(it)}>✕</button>
                   </div>
+                  {memoOpenId === it.id && (
+                    <div className="cb-memo-row">
+                      <ReviewMemo flag={it.reviewFlag} note={it.reviewNote} autoFocus onSave={(flag, note) => markReview(it, flag, note)} onClose={() => setMemoOpenId(null)} />
+                    </div>
+                  )}
                 </li>
                 </Fragment>
               ))}
